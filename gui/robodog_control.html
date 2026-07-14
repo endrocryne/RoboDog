@@ -1,0 +1,1237 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="system">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RoboDog Control Station</title>
+<style>
+  :root {
+    --font: "Segoe UI", Tahoma, system-ui, sans-serif;
+    --mono: ui-monospace, "Cascadia Mono", "Consolas", monospace;
+  }
+  /* ---- Light theme (default enterprise gray) ---- */
+  :root, :root[data-theme="light"] {
+    --bg: #d6d3cc; --chrome: #e8e6e0; --chrome2: #f2f1ec; --panel: #f7f6f2;
+    --canvas: #fbfaf7; --ink: #1e1d1a; --ink2: #55534d; --line: #b3b0a8;
+    --line2: #c8c5bd; --accent: #2b5f9e; --accent-ink: #fff; --sel: #cfe0f2;
+    --sel-line: #7fa8d4; --ok: #2f7d48; --warn: #b06a1a; --err: #b23026;
+    --grid: #e2e0d9; --body-fill: #cbd3dc; --seg1: #4a7cb5; --seg2: #6a9bc4;
+    --joint: #2b5f9e; --foot: #b06a1a; --titlebar: #c4c1b9;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root[data-theme="system"] {
+      --bg: #16161a; --chrome: #23232a; --chrome2: #2b2b33; --panel: #1d1d22;
+      --canvas: #131317; --ink: #e6e5e0; --ink2: #a4a29a; --line: #3a3a44;
+      --line2: #454550; --accent: #4a86c8; --accent-ink: #0c1420; --sel: #23384f;
+      --sel-line: #3a648e; --ok: #4a9d63; --warn: #cf9038; --err: #d95d52;
+      --grid: #202027; --body-fill: #2a3340; --seg1: #4a7cb5; --seg2: #5d84a8;
+      --joint: #5a9bd8; --foot: #cf9038; --titlebar: #2b2b33;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #16161a; --chrome: #23232a; --chrome2: #2b2b33; --panel: #1d1d22;
+    --canvas: #131317; --ink: #e6e5e0; --ink2: #a4a29a; --line: #3a3a44;
+    --line2: #454550; --accent: #4a86c8; --accent-ink: #0c1420; --sel: #23384f;
+    --sel-line: #3a648e; --ok: #4a9d63; --warn: #cf9038; --err: #d95d52;
+    --grid: #202027; --body-fill: #2a3340; --seg1: #4a7cb5; --seg2: #5d84a8;
+    --joint: #5a9bd8; --foot: #cf9038; --titlebar: #2b2b33;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font-family: var(--font); font-size: 12px; color: var(--ink);
+    background: var(--bg); display: flex; flex-direction: column;
+    overflow: hidden; user-select: none;
+  }
+  button, input, select { font-family: var(--font); font-size: 12px; color: var(--ink); }
+
+  /* ---------- Title bar ---------- */
+  .titlebar {
+    background: var(--titlebar); border-bottom: 1px solid var(--line);
+    padding: 3px 8px; font-size: 11px; font-weight: 600; letter-spacing: .3px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .titlebar .logo { color: var(--accent); }
+  .titlebar .spacer { flex: 1; }
+  .titlebar .badge { font-weight: 400; color: var(--ink2); }
+
+  /* ---------- Menu bar ---------- */
+  .menubar { background: var(--chrome); border-bottom: 1px solid var(--line); display: flex; padding: 0 2px; position: relative; z-index: 50; }
+  .menu { position: relative; }
+  .menu > .menu-btn { padding: 4px 10px; cursor: default; }
+  .menu.open > .menu-btn, .menu > .menu-btn:hover { background: var(--accent); color: var(--accent-ink); }
+  .menu-drop {
+    display: none; position: absolute; top: 100%; left: 0; min-width: 210px;
+    background: var(--chrome2); border: 1px solid var(--line); box-shadow: 2px 3px 8px rgba(0,0,0,.25);
+    padding: 3px; z-index: 60;
+  }
+  .menu.open .menu-drop { display: block; }
+  .menu-item { padding: 5px 22px 5px 24px; cursor: default; display: flex; justify-content: space-between; gap: 20px; white-space: nowrap; position: relative; }
+  .menu-item:hover { background: var(--accent); color: var(--accent-ink); }
+  .menu-item.check::before { content: "✓"; position: absolute; left: 8px; opacity: 0; }
+  .menu-item.checked::before { opacity: 1; }
+  .menu-item .key { color: var(--ink2); font-size: 11px; }
+  .menu-item:hover .key { color: var(--accent-ink); }
+  .menu-sep { height: 1px; background: var(--line); margin: 3px 0; }
+
+  /* ---------- Toolbar ---------- */
+  .toolbar { background: var(--chrome); border-bottom: 1px solid var(--line); padding: 3px 6px; display: flex; align-items: center; gap: 3px; flex-wrap: wrap; }
+  .tbtn { padding: 4px 9px; border: 1px solid transparent; border-radius: 3px; background: transparent; cursor: pointer; display: flex; align-items: center; gap: 5px; }
+  .tbtn:hover:not(:disabled) { border-color: var(--line); background: var(--chrome2); }
+  .tbtn:active:not(:disabled) { background: var(--sel); }
+  .tbtn:disabled { opacity: .4; cursor: not-allowed; }
+  .tbtn.danger { color: var(--err); }
+  .tbtn.primary { color: var(--accent); font-weight: 600; }
+  .tsep { width: 1px; align-self: stretch; background: var(--line); margin: 2px 4px; }
+  .toolbar .grp-label { color: var(--ink2); font-size: 10px; text-transform: uppercase; letter-spacing: .5px; margin: 0 2px; }
+  select.tb { background: var(--chrome2); border: 1px solid var(--line); border-radius: 3px; padding: 3px 4px; }
+
+  /* ---------- Main workspace ---------- */
+  .work { flex: 1; display: flex; min-height: 0; }
+  .dock { background: var(--panel); display: flex; flex-direction: column; min-width: 0; }
+  .dock.left { width: 240px; border-right: 1px solid var(--line); }
+  .dock.right { width: 300px; border-left: 1px solid var(--line); }
+  .dock.hidden { display: none; }
+  .center { flex: 1; display: flex; flex-direction: column; min-width: 0; background: var(--bg); }
+
+  .panel-title { background: var(--chrome); border-bottom: 1px solid var(--line); padding: 4px 8px; font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: .4px; color: var(--ink2); display: flex; justify-content: space-between; align-items: center; }
+  .panel-body { flex: 1; overflow: auto; }
+  .panel-sec { border-bottom: 1px solid var(--line2); }
+  .panel-sec > .sec-head { padding: 4px 8px; font-weight: 600; background: var(--chrome2); cursor: pointer; display: flex; gap: 6px; align-items: center; }
+  .panel-sec > .sec-head .tw { font-size: 9px; color: var(--ink2); width: 8px; }
+  .panel-sec > .sec-body { padding: 6px 8px; }
+
+  /* ---------- Tree ---------- */
+  .tree { padding: 3px 0; }
+  .tnode { padding: 3px 8px; cursor: default; display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+  .tnode:hover { background: var(--chrome2); }
+  .tnode.sel { background: var(--sel); outline: 1px solid var(--sel-line); outline-offset: -1px; }
+  .tnode .ic { width: 12px; text-align: center; color: var(--ink2); }
+  .tnode.lvl1 { padding-left: 20px; }
+  .tnode.lvl2 { padding-left: 36px; }
+  .tnode .tw { width: 9px; font-size: 9px; color: var(--ink2); cursor: pointer; }
+  .tnode .muted { color: var(--ink2); margin-left: auto; padding-left: 10px; }
+
+  /* ---------- Tabs ---------- */
+  .tabbar { background: var(--chrome); border-bottom: 1px solid var(--line); display: flex; align-items: stretch; padding-top: 3px; padding-left: 4px; gap: 2px; }
+  .tab { padding: 5px 14px; border: 1px solid transparent; border-bottom: none; border-radius: 4px 4px 0 0; cursor: default; color: var(--ink2); }
+  .tab:hover { background: var(--chrome2); }
+  .tab.active { background: var(--bg); color: var(--ink); border-color: var(--line); position: relative; top: 1px; }
+  .tabpage { flex: 1; overflow: auto; display: none; }
+  .tabpage.active { display: flex; flex-direction: column; }
+
+  /* ---------- Kinematic view ---------- */
+  .kv-toolbar { padding: 4px 8px; background: var(--chrome2); border-bottom: 1px solid var(--line); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; color: var(--ink2); }
+  .kv-toolbar label { display: flex; gap: 4px; align-items: center; }
+  #kvhost { flex: 1; overflow: hidden; background: var(--canvas); position: relative; }
+  #kvsvg { width: 100%; height: 100%; display: block; touch-action: none; }
+  .seg { stroke-linecap: round; cursor: grab; }
+  .seg:active { cursor: grabbing; }
+  .handle { cursor: grab; }
+  .handle:active { cursor: grabbing; }
+  .jlabel { font-size: 10px; fill: var(--ink2); font-family: var(--mono); }
+  .kv-readout { position: absolute; left: 8px; bottom: 8px; font-family: var(--mono); font-size: 11px; color: var(--ink2); background: var(--chrome); border: 1px solid var(--line); padding: 4px 8px; border-radius: 3px; }
+
+  /* ---------- Joint table ---------- */
+  .jt { width: 100%; border-collapse: collapse; }
+  .jt th, .jt td { border: 1px solid var(--line2); padding: 4px 8px; text-align: left; }
+  .jt th { background: var(--chrome2); font-weight: 600; position: sticky; top: 0; }
+  .jt tr.leghdr td { background: var(--chrome); font-weight: 600; }
+  .jt input[type=range] { width: 130px; vertical-align: middle; accent-color: var(--accent); }
+  .jt .num { width: 58px; text-align: right; font-family: var(--mono); }
+  .jt .ang { font-family: var(--mono); display: inline-block; width: 40px; text-align: right; }
+
+  input[type=number], input[type=text], select.fld { background: var(--canvas); border: 1px solid var(--line); border-radius: 2px; padding: 3px 5px; }
+  input[type=number] { width: 64px; }
+  .btn { padding: 4px 10px; border: 1px solid var(--line); border-radius: 3px; background: var(--chrome2); cursor: pointer; }
+  .btn:hover:not(:disabled) { border-color: var(--accent); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn.pri { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+  .btn.sm { padding: 2px 7px; }
+
+  /* ---------- Inspector ---------- */
+  .prop { display: grid; grid-template-columns: 96px 1fr; gap: 5px 8px; align-items: center; padding: 8px; }
+  .prop .lbl { color: var(--ink2); }
+  .prop input, .prop select { width: 100%; }
+  .prop .full { grid-column: 1 / -1; }
+  .hint { color: var(--ink2); padding: 8px; font-style: italic; }
+  .rowbtns { display: flex; gap: 5px; flex-wrap: wrap; padding: 0 8px 8px; }
+
+  /* ---------- Console ---------- */
+  .console { display: flex; flex-direction: column; height: 100%; }
+  .console .inrow { display: flex; gap: 4px; padding: 6px; border-bottom: 1px solid var(--line); background: var(--chrome2); }
+  .console .inrow input { flex: 1; font-family: var(--mono); }
+  .cmdchips { padding: 6px; display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--line2); }
+  .chip { padding: 2px 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--chrome2); cursor: pointer; font-family: var(--mono); font-size: 11px; }
+  .chip:hover { border-color: var(--accent); }
+
+  /* ---------- Bottom log ---------- */
+  .logdock { height: 170px; border-top: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; }
+  .logdock.hidden { display: none; }
+  #log { flex: 1; overflow: auto; font-family: var(--mono); font-size: 11px; padding: 4px 8px; white-space: pre-wrap; line-height: 1.45; }
+  #log .tx { color: var(--accent); }
+  #log .rx { color: var(--ink); }
+  #log .sys { color: var(--ink2); }
+  #log .err { color: var(--err); }
+  #log .t { color: var(--ink2); }
+
+  /* ---------- Status bar ---------- */
+  .status { background: var(--accent); color: var(--accent-ink); font-size: 11px; padding: 2px 8px; display: flex; gap: 16px; align-items: center; }
+  .status .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--err); display: inline-block; margin-right: 4px; }
+  .status .dot.on { background: var(--ok); }
+  .status .spacer { flex: 1; }
+
+  .modal-back { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.4); z-index: 200; align-items: center; justify-content: center; }
+  .modal-back.show { display: flex; }
+  .modal { background: var(--panel); border: 1px solid var(--line); box-shadow: 0 8px 30px rgba(0,0,0,.4); min-width: 380px; max-width: 90vw; }
+  .modal .m-head { background: var(--chrome); border-bottom: 1px solid var(--line); padding: 6px 10px; font-weight: 600; display: flex; justify-content: space-between; }
+  .modal .m-body { padding: 12px; max-height: 70vh; overflow: auto; }
+  .modal .m-foot { padding: 8px 10px; border-top: 1px solid var(--line); display: flex; justify-content: flex-end; gap: 6px; }
+  .x { cursor: pointer; color: var(--ink2); }
+  .legcfg-row { display: grid; grid-template-columns: 28px 1fr 90px 70px; gap: 6px; align-items: center; margin-bottom: 5px; }
+  .legcfg-row .h { color: var(--ink2); font-size: 10px; text-transform: uppercase; }
+</style>
+</head>
+<body>
+
+<div class="titlebar">
+  <span class="logo">◆ RoboDog Control Station</span>
+  <span class="badge">v2.0 — Kinematic Servo Workbench</span>
+  <span class="spacer"></span>
+  <span class="badge" id="tb-conn">● Offline</span>
+</div>
+
+<div class="menubar" id="menubar">
+  <div class="menu" data-menu="file"><div class="menu-btn">File</div>
+    <div class="menu-drop">
+      <div class="menu-item" data-act="newws">New workspace<span class="key">Ctrl+N</span></div>
+      <div class="menu-item" data-act="loadws">Load workspace…</div>
+      <div class="menu-item" data-act="savews">Save workspace<span class="key">Ctrl+S</span></div>
+      <div class="menu-sep"></div>
+      <div class="menu-item" data-act="exportjson">Export config (JSON)…</div>
+      <div class="menu-item" data-act="importjson">Import config (JSON)…</div>
+    </div>
+  </div>
+  <div class="menu" data-menu="edit"><div class="menu-btn">Edit</div>
+    <div class="menu-drop">
+      <div class="menu-item" data-act="workspacecfg">Workspace configuration…</div>
+      <div class="menu-item" data-act="resetsel">Reset selected joint to home</div>
+    </div>
+  </div>
+  <div class="menu" data-menu="view"><div class="menu-btn">View</div>
+    <div class="menu-drop">
+      <div class="menu-item check checked" data-toggle="left">Project explorer</div>
+      <div class="menu-item check checked" data-toggle="right">Inspector</div>
+      <div class="menu-item check checked" data-toggle="log">Output / serial log</div>
+      <div class="menu-sep"></div>
+      <div class="menu-item" data-tab="kv">Kinematic view</div>
+      <div class="menu-item" data-tab="jt">Joint control table</div>
+      <div class="menu-item" data-tab="console">Command console</div>
+    </div>
+  </div>
+  <div class="menu" data-menu="conn"><div class="menu-btn">Connection</div>
+    <div class="menu-drop">
+      <div class="menu-item" data-act="connect">Connect serial port…</div>
+      <div class="menu-item" data-act="disconnect">Disconnect</div>
+      <div class="menu-sep"></div>
+      <div class="menu-item" data-act="readcfg">Read all config (a:p)</div>
+      <div class="menu-item" data-act="status">Query status (a:s)</div>
+    </div>
+  </div>
+  <div class="menu" data-menu="tools"><div class="menu-btn">Tools</div>
+    <div class="menu-drop">
+      <div class="menu-item" data-act="homeall">Home all joints</div>
+      <div class="menu-item" data-act="opendemo">Resume demo (all)</div>
+      <div class="menu-item" data-act="stopdemo">Stop demo (all)</div>
+      <div class="menu-sep"></div>
+      <div class="menu-item" data-act="estop">Emergency stop</div>
+    </div>
+  </div>
+  <div class="menu" data-menu="calib"><div class="menu-btn">Calibration</div>
+    <div class="menu-drop">
+      <div class="menu-item" data-act="calibsel">Calibrate selected joint…</div>
+      <div class="menu-item" data-act="pushlimits">Push all limits to controller</div>
+      <div class="menu-item" data-act="saveeeprom">Save all to EEPROM (a:w)</div>
+      <div class="menu-item" data-act="revertdefaults">Revert controller defaults (a:r)</div>
+    </div>
+  </div>
+  <div class="menu" data-menu="theme"><div class="menu-btn">Theme</div>
+    <div class="menu-drop">
+      <div class="menu-item check" data-theme="system">System</div>
+      <div class="menu-item check" data-theme="light">Light</div>
+      <div class="menu-item check" data-theme="dark">Dark</div>
+    </div>
+  </div>
+  <div class="menu" data-menu="help"><div class="menu-btn">Help</div>
+    <div class="menu-drop">
+      <div class="menu-item" data-act="about">About / command reference…</div>
+    </div>
+  </div>
+</div>
+
+<div class="toolbar">
+  <button class="tbtn primary" id="tb-connect">⏻ Connect</button>
+  <button class="tbtn" id="tb-disconnect" disabled>⭘ Disconnect</button>
+  <span class="grp-label">baud</span>
+  <select class="tb" id="tb-baud"><option>9600</option><option selected>115200</option><option>57600</option><option>38400</option></select>
+  <div class="tsep"></div>
+  <button class="tbtn" data-act="homeall" disabled>⌂ Home all</button>
+  <button class="tbtn" data-act="stopdemo" disabled>▣ Stop demo</button>
+  <button class="tbtn" data-act="readcfg" disabled>⤓ Read cfg</button>
+  <button class="tbtn" data-act="saveeeprom" disabled>💾 Save EEPROM</button>
+  <div class="tsep"></div>
+  <button class="tbtn danger" data-act="estop" disabled>⛔ E-STOP</button>
+  <div class="tsep"></div>
+  <button class="tbtn" data-act="workspacecfg">⚙ Workspace…</button>
+  <span class="grp-label" style="margin-left:auto">theme</span>
+  <select class="tb" id="tb-theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select>
+</div>
+
+<div class="work">
+  <!-- LEFT DOCK: project explorer -->
+  <div class="dock left" id="dock-left">
+    <div class="panel-title">Project explorer <span class="x" id="explorer-refresh" title="rebuild">⟳</span></div>
+    <div class="panel-body"><div class="tree" id="tree"></div></div>
+  </div>
+
+  <!-- CENTER -->
+  <div class="center">
+    <div class="tabbar" id="tabbar">
+      <div class="tab active" data-tab="kv">Kinematic view</div>
+      <div class="tab" data-tab="jt">Joint control table</div>
+      <div class="tab" data-tab="seq">Sequencer</div>
+      <div class="tab" data-tab="console">Command console</div>
+    </div>
+
+    <div class="tabpage active" data-page="kv">
+      <div class="kv-toolbar">
+        <label><input type="checkbox" id="kv-live" checked> live send while dragging</label>
+        <label><input type="checkbox" id="kv-poll" checked> live status polling</label>
+        <label><input type="checkbox" id="kv-labels" checked> joint labels</label>
+        <label>segment len <input type="range" id="kv-len" min="40" max="110" value="70" style="width:80px"></label>
+        <span class="spacer" style="flex:1"></span>
+        <span>drag the <b>knee dot</b> to set hip · drag the <b>foot dot</b> to set knee</span>
+      </div>
+      <div id="kvhost">
+        <svg id="kvsvg" viewBox="0 0 800 560" preserveAspectRatio="xMidYMid meet"></svg>
+        <div class="kv-readout" id="kv-readout">no joint selected</div>
+      </div>
+    </div>
+
+    <div class="tabpage" data-page="jt">
+      <div style="overflow:auto"><table class="jt" id="jt"></table></div>
+    </div>
+
+    <div class="tabpage" data-page="seq">
+      <div class="kv-toolbar">
+        <span class="grp-label">sequence</span>
+        <select class="tb" id="seq-select" style="min-width:160px"></select>
+        <button class="btn sm" id="seq-new">New</button>
+        <button class="btn sm" id="seq-rename">Rename</button>
+        <button class="btn sm" id="seq-dup">Duplicate</button>
+        <button class="btn sm" id="seq-del">Delete</button>
+        <div class="tsep"></div>
+        <button class="btn sm pri" id="seq-play">▶ Play</button>
+        <button class="btn sm" id="seq-stop">■ Stop</button>
+        <label><input type="checkbox" id="seq-loop"> loop</label>
+        <label>speed <select class="tb" id="seq-speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></label>
+        <span id="seq-status" style="color:var(--ink2)"></span>
+      </div>
+      <div style="padding:6px 8px; display:flex; gap:6px; flex-wrap:wrap; border-bottom:1px solid var(--line2)">
+        <button class="btn sm" id="seq-capture">+ Capture current pose</button>
+        <button class="btn sm" id="seq-addcmd">+ Add command step</button>
+        <button class="btn sm" id="seq-adddelay">+ Add delay step</button>
+        <span style="color:var(--ink2); align-self:center">Build a stride: pose the dog in Kinematic view, then capture. Steps run top-to-bottom.</span>
+      </div>
+      <div style="overflow:auto; flex:1"><table class="jt" id="seq-table"></table></div>
+    </div>
+
+    <div class="tabpage" data-page="console">
+      <div class="console">
+        <div class="inrow">
+          <input type="text" id="cmd-input" placeholder="raw command, e.g.  1:h90   2:o   a:p   ?" autocomplete="off">
+          <button class="btn pri" id="cmd-send">Send</button>
+        </div>
+        <div class="cmdchips" id="cmdchips"></div>
+        <div style="flex:1; overflow:auto; padding:6px 8px; font-family:var(--mono); font-size:11px" id="console-echo"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- RIGHT DOCK: inspector -->
+  <div class="dock right" id="dock-right">
+    <div class="panel-title">Inspector</div>
+    <div class="panel-body" id="inspector"><div class="hint">Select a leg or joint in the project explorer or kinematic view.</div></div>
+  </div>
+</div>
+
+<!-- BOTTOM: log -->
+<div class="logdock" id="dock-log">
+  <div class="panel-title">Output — serial monitor
+    <span><button class="btn sm" id="log-clear">Clear</button> <label style="font-weight:400;text-transform:none"><input type="checkbox" id="log-auto" checked> autoscroll</label></span>
+  </div>
+  <div id="log"></div>
+</div>
+
+<div class="status">
+  <span><span class="dot" id="st-dot"></span><span id="st-conn">Disconnected</span></span>
+  <span id="st-port">No port</span>
+  <span id="st-baud">115200 8-N-1</span>
+  <span class="spacer"></span>
+  <span id="st-sel">Selection: none</span>
+  <span id="st-legs">Legs: 0</span>
+  <span id="st-coord">—</span>
+</div>
+
+<!-- Modal host -->
+<div class="modal-back" id="modal-back">
+  <div class="modal" id="modal">
+    <div class="m-head"><span id="modal-title">Dialog</span><span class="x" id="modal-x">✕</span></div>
+    <div class="m-body" id="modal-body"></div>
+    <div class="m-foot" id="modal-foot"></div>
+  </div>
+</div>
+
+<input type="file" id="fileimport" accept="application/json" style="display:none">
+
+<script>
+"use strict";
+const BAUD_DEFAULT = 115200;
+const LS_KEY = "robodog.workspace.v2";
+const POSITIONS = [
+  { code: "FL", name: "Front-left" },  { code: "FR", name: "Front-right" },
+  { code: "ML", name: "Mid-left" },    { code: "MR", name: "Mid-right" },
+  { code: "BL", name: "Back-left" },   { code: "BR", name: "Back-right" },
+];
+const $ = (id) => document.getElementById(id);
+
+/* ============================ STATE ============================ */
+// Firmware default servo pins per leg id (mirrors DEFAULT_*_PIN in main.cpp)
+function defaultPins(id) {
+  const H = [3,5,7,9], K = [2,12,8,10];
+  const i = Math.min(Math.max(id||1,1),4) - 1;
+  return { hip: H[i], knee: K[i] };
+}
+function defaultJoint(home, pin) {
+  return { angle: home, min: 0, max: 180, home: home, dir: 1, pin: pin };
+}
+function makeLeg(id, code, name) {
+  const p = defaultPins(id);
+  const leg = { id, code, name, hip: defaultJoint(90, p.hip), knee: defaultJoint(90, p.knee), demoMs: 3000, demoSwing: 30 };
+  leg.knee.open = 150; leg.knee.close = 30; leg.knee.speed = 90; // knee-only firmware params
+  return leg;
+}
+function defaultWorkspace() {
+  return {
+    name: "Untitled workspace",
+    legs: [ makeLeg(1, "BL", "Back-left"), makeLeg(2, "BR", "Back-right") ],
+    sequences: [],
+  };
+}
+// Backfill any fields missing from an older saved workspace so upgrades don't
+// wipe the user's config or crash on undefined params.
+function normalizeWorkspace(w) {
+  if (!w || !Array.isArray(w.legs)) return defaultWorkspace();
+  if (!Array.isArray(w.sequences)) w.sequences = [];
+  if (!w.name) w.name = "Untitled workspace";
+  w.legs.forEach(l => {
+    const p = defaultPins(l.id);
+    ["hip","knee"].forEach(jn => {
+      const j = l[jn] || (l[jn] = {});
+      if (j.angle==null) j.angle = 90; if (j.min==null) j.min = 0; if (j.max==null) j.max = 180;
+      if (j.home==null) j.home = 90; if (j.dir==null) j.dir = 1;
+      if (j.pin==null) j.pin = (jn==="hip"?p.hip:p.knee);
+    });
+    if (l.knee.open==null) l.knee.open = 150;
+    if (l.knee.close==null) l.knee.close = 30;
+    if (l.knee.speed==null) l.knee.speed = 90;
+    if (l.demoMs==null) l.demoMs = 3000;
+    if (l.demoSwing==null) l.demoSwing = 30;
+  });
+  return w;
+}
+let ws = loadWorkspace();
+let selection = null; // { legId, joint:'hip'|'knee'|null }
+
+function loadWorkspace() {
+  try {
+    const s = localStorage.getItem(LS_KEY);
+    if (s) return normalizeWorkspace(JSON.parse(s));
+  } catch (e) {}
+  return defaultWorkspace();
+}
+function saveWorkspace() {
+  try { localStorage.setItem(LS_KEY, JSON.stringify(ws)); } catch (e) {}
+}
+function legById(id) { return ws.legs.find(l => l.id === id); }
+
+/* ============================ SERIAL ============================ */
+let port = null, writer = null, reader = null, keepReading = false;
+let baud = BAUD_DEFAULT;
+
+function nowStr() { const d = new Date(); return d.toTimeString().slice(0,8); }
+function log(msg, cls) {
+  const el = $("log"); const line = document.createElement("div");
+  const t = document.createElement("span"); t.className = "t"; t.textContent = "[" + nowStr() + "] ";
+  const m = document.createElement("span"); if (cls) m.className = cls; m.textContent = msg;
+  line.appendChild(t); line.appendChild(m); el.appendChild(line);
+  if ($("log-auto").checked) el.scrollTop = el.scrollHeight;
+  while (el.childElementCount > 800) el.removeChild(el.firstChild);
+}
+function echoConsole(msg, cls) {
+  const el = $("console-echo"); if (!el) return;
+  const line = document.createElement("div"); if (cls) line.className = cls; line.textContent = msg;
+  el.appendChild(line); el.scrollTop = el.scrollHeight;
+}
+
+async function send(cmd) {
+  if (!writer) { log("not connected — command dropped: " + cmd, "err"); return; }
+  try {
+    await writer.write(new TextEncoder().encode(cmd + "\n"));
+    log("→ " + cmd, "tx"); echoConsole("→ " + cmd, "tx");
+  } catch (e) { log("write failed: " + e.message, "err"); }
+}
+
+async function connect() {
+  if (port) return;
+  if (!("serial" in navigator)) { log("Web Serial unsupported — use Chrome or Edge (desktop).", "err"); return; }
+  baud = parseInt($("tb-baud").value, 10) || BAUD_DEFAULT;
+  try {
+    port = await navigator.serial.requestPort();
+    await port.open({ baudRate: baud });
+    writer = port.writable.getWriter();
+    setConnected(true);
+    const info = port.getInfo ? port.getInfo() : {};
+    $("st-port").textContent = info.usbVendorId ? ("USB " + info.usbVendorId.toString(16) + ":" + (info.usbProductId||0).toString(16)) : "Serial port";
+    log("connected @ " + baud + " baud", "sys");
+    readLoop();
+  } catch (e) { log("connect cancelled/failed: " + e.message, "err"); port = null; }
+}
+async function disconnect() {
+  keepReading = false;
+  try { if (reader) await reader.cancel(); } catch (e) {}
+  try { if (writer) writer.releaseLock(); } catch (e) {}
+  try { if (port) await port.close(); } catch (e) {}
+  port = writer = reader = null;
+  setConnected(false); log("disconnected", "sys");
+}
+async function readLoop() {
+  const dec = new TextDecoderStream();
+  port.readable.pipeTo(dec.writable).catch(()=>{});
+  reader = dec.readable.getReader();
+  let buf = ""; keepReading = true;
+  try {
+    while (keepReading) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += value; let nl;
+      while ((nl = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, nl).replace(/\r$/, ""); buf = buf.slice(nl + 1);
+        if (line.length) { log("← " + line, "rx"); echoConsole("← " + line, "rx"); ingestReply(line); }
+      }
+    }
+  } catch (e) {}
+}
+function setConnected(on) {
+  $("st-dot").classList.toggle("on", on);
+  $("st-conn").textContent = on ? "Connected" : "Disconnected";
+  $("tb-conn").textContent = on ? "● Online" : "● Offline";
+  $("tb-conn").style.color = on ? "var(--ok)" : "var(--err)";
+  $("tb-connect").disabled = on; $("tb-disconnect").disabled = !on;
+  document.querySelectorAll('[data-act="homeall"],[data-act="stopdemo"],[data-act="readcfg"],[data-act="saveeeprom"],[data-act="estop"]').forEach(b => { if (b.classList.contains("tbtn")) b.disabled = !on; });
+  if (!on) { $("st-port").textContent = "No port"; }
+  setPolling(on && ($("kv-poll") ? $("kv-poll").checked : true));
+}
+
+let dragging = false; // suppress poll-driven overwrites while dragging a joint
+
+function ingestReply(line) {
+  // Live status: "legN: hip=X knee=<state> kneeAngle=Y" — keeps the display
+  // in sync while the firmware moves servos on its own (e.g. during demo).
+  const st = line.match(/^leg(\d+):\s*hip=(-?\d+)\s+knee=(\w+)\s+kneeAngle=(-?\d+)/i);
+  if (st) {
+    const leg = legById(parseInt(st[1], 10)); if (!leg) return;
+    if (!dragging) {
+      leg.hip.angle = parseInt(st[2], 10);
+      leg.knee.angle = parseInt(st[4], 10);
+      syncJointWidgets(leg.id, "hip"); syncJointWidgets(leg.id, "knee");
+      updateTreeAngles();
+    }
+    return;
+  }
+  // Config dump: "legN cfg: hipPin=.. hipMin=.. kneeMax=.." — sync all params
+  const m = line.match(/^leg(\d+)\s+cfg:\s*(.*)$/i);
+  if (!m) return;
+  const leg = legById(parseInt(m[1], 10)); if (!leg) return;
+  const kv = {}; m[2].split(/\s+/).forEach(tok => { const p = tok.split("="); if (p.length===2) kv[p[0]] = p[1]; });
+  const num = (k) => kv[k] !== undefined ? parseFloat(kv[k]) : undefined;
+  const set = (k, path) => { const v = num(k); if (v!==undefined) path(v); };
+  set("hipPin", v => leg.hip.pin = v); set("kneePin", v => leg.knee.pin = v);
+  set("hipMin", v => leg.hip.min = v); set("hipMax", v => leg.hip.max = v); set("hipHome", v => leg.hip.home = v);
+  set("kneeMin", v => leg.knee.min = v); set("kneeMax", v => leg.knee.max = v);
+  set("kneeOpen", v => leg.knee.open = v); set("kneeClose", v => leg.knee.close = v);
+  set("kneeSpeed", v => leg.knee.speed = v);
+  set("demoMs", v => leg.demoMs = v); set("demoSwing", v => leg.demoSwing = v);
+  saveWorkspace(); renderInspector(); rebuildJointTable(); drawKV();
+  log("synced config for leg " + leg.id + " (" + leg.code + ")", "sys");
+}
+
+/* ---- Live status polling: pulls angles so the UI tracks demo motion ---- */
+let pollTimer = null;
+function setPolling(on) {
+  if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+  const cb = $("kv-poll"); if (cb) cb.checked = on;
+  if (on) pollTimer = setInterval(() => { if (writer) send("a:s"); }, 450);
+}
+function updateTreeAngles() {
+  ws.legs.forEach(leg => ["hip","knee"].forEach(jn => {
+    const el = $("tree-ang-" + leg.id + "-" + jn);
+    if (el) el.textContent = Math.round(leg[jn].angle) + "°";
+  }));
+  if (selection) updateReadout();
+}
+
+/* ============================ COMMAND HELPERS ============================ */
+const throttle = (fn, ms) => { let last=0, pend=null; return (...a)=>{ const n=Date.now(); if(n-last>=ms){last=n;fn(...a);} else {clearTimeout(pend); pend=setTimeout(()=>{last=Date.now();fn(...a);}, ms-(n-last));} }; };
+const sendHipTh = {}, sendKneeTh = {};
+function setJointAngle(legId, joint, val, doSend) {
+  const leg = legById(legId); if (!leg) return;
+  const j = leg[joint];
+  val = Math.round(Math.max(j.min, Math.min(j.max, val)));
+  j.angle = val;
+  if (doSend) {
+    const th = joint === "hip" ? sendHipTh : sendKneeTh;
+    if (!th[legId]) th[legId] = throttle((v) => send(leg.id + ":" + (joint==="hip"?"h":"k") + v), 55);
+    th[legId](val);
+  }
+  syncJointWidgets(legId, joint);
+}
+function syncJointWidgets(legId, joint) {
+  const leg = legById(legId); const j = leg[joint];
+  const r = $("jt-" + legId + "-" + joint); if (r) r.value = j.angle;
+  const n = $("jtn-" + legId + "-" + joint); if (n) n.value = j.angle;
+  drawKV();
+  if (selection && selection.legId === legId) updateReadout();
+}
+
+/* ============================ THEME ============================ */
+function setTheme(t) {
+  document.documentElement.setAttribute("data-theme", t);
+  $("tb-theme").value = t;
+  document.querySelectorAll('[data-theme]').forEach(el => { if (el.classList.contains("menu-item")) el.classList.toggle("checked", el.getAttribute("data-theme")===t); });
+  localStorage.setItem("robodog.theme", t);
+  drawKV();
+}
+
+/* ============================ TREE ============================ */
+function buildTree() {
+  const t = $("tree"); t.innerHTML = "";
+  const root = document.createElement("div");
+  root.className = "tnode"; root.innerHTML = '<span class="tw">▾</span><span class="ic">▣</span><b>' + escapeHtml(ws.name) + '</b><span class="muted">' + ws.legs.length + ' legs</span>';
+  root.onclick = () => selectNode(null, null);
+  t.appendChild(root);
+  ws.legs.forEach(leg => {
+    const ln = document.createElement("div");
+    ln.className = "tnode lvl1" + (selection && selection.legId===leg.id && !selection.joint ? " sel":"");
+    ln.innerHTML = '<span class="ic">⬡</span>' + escapeHtml(leg.name) + '<span class="muted">' + leg.code + ' · id ' + leg.id + '</span>';
+    ln.onclick = () => selectNode(leg.id, null);
+    t.appendChild(ln);
+    ["hip","knee"].forEach(j => {
+      const jn = document.createElement("div");
+      const sel = selection && selection.legId===leg.id && selection.joint===j;
+      jn.className = "tnode lvl2" + (sel?" sel":"");
+      jn.innerHTML = '<span class="ic">•</span>' + j.charAt(0).toUpperCase()+j.slice(1) + '<span class="muted" id="tree-ang-'+leg.id+'-'+j+'">' + Math.round(leg[j].angle) + '°</span>';
+      jn.onclick = () => selectNode(leg.id, j);
+      t.appendChild(jn);
+    });
+  });
+}
+function selectNode(legId, joint) {
+  selection = legId === null ? null : { legId, joint };
+  buildTree(); renderInspector(); drawKV();
+  $("st-sel").textContent = "Selection: " + (legId===null ? "workspace" : ("leg " + legId + (joint?(" / "+joint):"")));
+  updateReadout();
+}
+
+/* ============================ INSPECTOR ============================ */
+function renderInspector() {
+  const el = $("inspector");
+  if (!selection) { el.innerHTML = '<div class="hint">Workspace: ' + escapeHtml(ws.name) + '. Select a leg or joint to edit its calibration.</div>' +
+    '<div class="rowbtns"><button class="btn" data-act="workspacecfg">Configure workspace…</button></div>'; return; }
+  const leg = legById(selection.legId);
+  if (!selection.joint) {
+    const nfield = (id, val, mn, mx) => '<input type="number" id="'+id+'" min="'+mn+'" max="'+mx+'" value="'+val+'">';
+    el.innerHTML =
+      '<div class="panel-sec"><div class="sec-head"><span class="tw">▾</span>Identity</div><div class="sec-body">' +
+      '<div class="prop">' +
+      '<span class="lbl">Leg name</span><input type="text" id="ins-name" value="'+escapeAttr(leg.name)+'">' +
+      '<span class="lbl">Position</span>' + posSelect("ins-pos", leg.code) +
+      '<span class="lbl">Firmware id</span>' + nfield("ins-id", leg.id, 1, 4) +
+      '</div></div></div>' +
+
+      '<div class="panel-sec"><div class="sec-head"><span class="tw">▾</span>Servo pins</div><div class="sec-body">' +
+      '<div class="prop">' +
+      '<span class="lbl">Hip pin</span>' + nfield("ins-hippin", leg.hip.pin, 2, 53) +
+      '<span class="lbl">Knee pin</span>' + nfield("ins-kneepin", leg.knee.pin, 2, 53) +
+      '</div><div class="hint" style="font-style:normal">Pins 0,1,18,19 are reserved (USB / Bluetooth link).</div></div></div>' +
+
+      '<div class="panel-sec"><div class="sec-head"><span class="tw">▾</span>Hip range</div><div class="sec-body"><div class="prop">' +
+      '<span class="lbl">Min °</span>'  + nfield("ins-hipmin", leg.hip.min, 0, 180) +
+      '<span class="lbl">Max °</span>'  + nfield("ins-hipmax", leg.hip.max, 0, 180) +
+      '<span class="lbl">Home °</span>' + nfield("ins-hiphome", leg.hip.home, 0, 180) +
+      '</div></div></div>' +
+
+      '<div class="panel-sec"><div class="sec-head"><span class="tw">▾</span>Knee range &amp; motion</div><div class="sec-body"><div class="prop">' +
+      '<span class="lbl">Min °</span>'   + nfield("ins-kneemin", leg.knee.min, 0, 180) +
+      '<span class="lbl">Max °</span>'   + nfield("ins-kneemax", leg.knee.max, 0, 180) +
+      '<span class="lbl">Open °</span>'  + nfield("ins-kneeopen", leg.knee.open, 0, 180) +
+      '<span class="lbl">Close °</span>' + nfield("ins-kneeclose", leg.knee.close, 0, 180) +
+      '<span class="lbl">Speed °/s</span>' + nfield("ins-kneespeed", leg.knee.speed, 1, 500) +
+      '</div></div></div>' +
+
+      '<div class="panel-sec"><div class="sec-head"><span class="tw">▾</span>Demo motion</div><div class="sec-body"><div class="prop">' +
+      '<span class="lbl">Interval ms</span>' + nfield("ins-demoms", leg.demoMs, 200, 60000) +
+      '<span class="lbl">Swing °</span>'     + nfield("ins-demoswing", leg.demoSwing, 0, 90) +
+      '</div></div></div>' +
+
+      '<div class="rowbtns" style="padding-top:8px">' +
+      '<button class="btn pri" id="ins-applyall">Apply all + send</button>' +
+      '<button class="btn" id="ins-readleg">Read from controller</button>' +
+      '</div>' +
+      '<div class="rowbtns">' +
+      '<button class="btn" id="ins-saveleg">Save to EEPROM</button>' +
+      '<button class="btn" id="ins-revertleg">Revert defaults</button>' +
+      '<button class="btn" data-act="homeleg">Home leg</button>' +
+      '</div>' +
+      '<div class="rowbtns"><button class="btn sm" id="ins-goto-hip">Hip joint →</button><button class="btn sm" id="ins-goto-knee">Knee joint →</button></div>';
+
+    // section collapse
+    el.querySelectorAll(".sec-head").forEach(h => h.onclick = () => { const b = h.nextElementSibling; const open = b.style.display !== "none"; b.style.display = open ? "none" : ""; h.querySelector(".tw").textContent = open ? "▸" : "▾"; });
+
+    const commitLeg = () => {
+      leg.name = $("ins-name").value.trim() || leg.name;
+      leg.code = $("ins-pos").value;
+      const nid = parseInt($("ins-id").value,10); if (nid>=1&&nid<=4) leg.id = nid;
+      leg.hip.pin = clampInt($("ins-hippin").value, 2, 53);
+      leg.knee.pin = clampInt($("ins-kneepin").value, 2, 53);
+      leg.hip.min = clamp180($("ins-hipmin").value); leg.hip.max = clamp180($("ins-hipmax").value);
+      if (leg.hip.max < leg.hip.min) [leg.hip.min, leg.hip.max] = [leg.hip.max, leg.hip.min];
+      leg.hip.home = clamp180($("ins-hiphome").value);
+      leg.knee.min = clamp180($("ins-kneemin").value); leg.knee.max = clamp180($("ins-kneemax").value);
+      if (leg.knee.max < leg.knee.min) [leg.knee.min, leg.knee.max] = [leg.knee.max, leg.knee.min];
+      leg.knee.open = clamp180($("ins-kneeopen").value); leg.knee.close = clamp180($("ins-kneeclose").value);
+      leg.knee.speed = clampInt($("ins-kneespeed").value, 1, 500);
+      leg.demoMs = clampInt($("ins-demoms").value, 200, 60000);
+      leg.demoSwing = clampInt($("ins-demoswing").value, 0, 90);
+      saveWorkspace();
+    };
+    const sendLegParams = () => {
+      const id = leg.id;
+      send(id+":hippin"+leg.hip.pin); send(id+":kneepin"+leg.knee.pin);
+      send(id+":hipmin"+leg.hip.min); send(id+":hipmax"+leg.hip.max); send(id+":hiphome"+leg.hip.home);
+      send(id+":kneemin"+leg.knee.min); send(id+":kneemax"+leg.knee.max);
+      send(id+":kneeopen"+leg.knee.open); send(id+":kneeclose"+leg.knee.close); send(id+":kneespeed"+leg.knee.speed);
+      send(id+":demoms"+leg.demoMs); send(id+":demoswing"+leg.demoSwing);
+    };
+    $("ins-applyall").onclick = () => { commitLeg(); sendLegParams(); buildTree(); drawKV(); updateStatusLegs(); log("pushed all params for leg "+leg.id, "sys"); };
+    $("ins-readleg").onclick = () => send(leg.id+":p");
+    $("ins-saveleg").onclick = () => { commitLeg(); send(leg.id+":w"); };
+    $("ins-revertleg").onclick = () => { if (confirm("Revert leg "+leg.id+" to firmware defaults (id:r)?")) send(leg.id+":r"); };
+    $("ins-goto-hip").onclick = () => selectNode(leg.id, "hip");
+    $("ins-goto-knee").onclick = () => selectNode(leg.id, "knee");
+    return;
+  }
+  const j = leg[selection.joint]; const jn = selection.joint;
+  const letter = jn === "hip" ? "h" : "k";
+  el.innerHTML =
+    '<div class="prop">' +
+    '<span class="lbl full"><b>'+escapeHtml(leg.name)+' — '+jn+'</b></span>' +
+    '<span class="lbl">Angle</span><input type="number" id="ins-ang" min="0" max="180" value="'+Math.round(j.angle)+'">' +
+    '<span class="lbl">Min limit</span><input type="number" id="ins-min" min="0" max="180" value="'+j.min+'">' +
+    '<span class="lbl">Max limit</span><input type="number" id="ins-max" min="0" max="180" value="'+j.max+'">' +
+    '<span class="lbl">Home</span><input type="number" id="ins-home" min="0" max="180" value="'+j.home+'">' +
+    '<span class="lbl">Servo pin</span><input type="number" id="ins-pin" min="2" max="53" value="'+j.pin+'">' +
+    '<span class="lbl">Drag dir</span><select id="ins-dir" class="fld"><option value="1"'+(j.dir===1?" selected":"")+'>Normal</option><option value="-1"'+(j.dir===-1?" selected":"")+'>Inverted</option></select>' +
+    '</div>' +
+    '<div class="rowbtns">' +
+    '<button class="btn pri" id="ins-apply-j">Apply + send</button>' +
+    '<button class="btn" id="ins-sethome">Set current as home</button>' +
+    '</div>' +
+    '<div class="rowbtns">' +
+    '<button class="btn sm" id="ins-setmin">Current → min</button>' +
+    '<button class="btn sm" id="ins-setmax">Current → max</button>' +
+    '<button class="btn sm" id="ins-jogm">− jog</button>' +
+    '<button class="btn sm" id="ins-jogp">+ jog</button>' +
+    '</div>' +
+    '<div class="hint" style="font-style:normal">Sends <code>'+leg.id+':'+letter+'&lt;angle&gt;</code>, and limits as <code>'+jn+'min/'+jn+'max/'+jn+'home</code>.</div>';
+  const applyLimits = (doSend) => {
+    j.min = clamp180($("ins-min").value); j.max = clamp180($("ins-max").value);
+    if (j.max < j.min) [j.min, j.max] = [j.max, j.min];
+    j.home = clamp180($("ins-home").value); j.dir = parseInt($("ins-dir").value,10);
+    const newPin = clampInt($("ins-pin").value, 2, 53); const pinChanged = newPin !== j.pin; j.pin = newPin;
+    saveWorkspace();
+    if (doSend && writer) {
+      send(leg.id+":"+jn+"min"+j.min); send(leg.id+":"+jn+"max"+j.max); send(leg.id+":"+jn+"home"+j.home);
+      if (pinChanged) send(leg.id+":"+jn+"pin"+j.pin);
+    }
+  };
+  $("ins-apply-j").onclick = () => { applyLimits(true); setJointAngle(leg.id, jn, clamp180($("ins-ang").value), true); buildTree(); renderInspector(); };
+  $("ins-sethome").onclick = () => { $("ins-home").value = Math.round(j.angle); applyLimits(true); };
+  $("ins-setmin").onclick = () => { $("ins-min").value = Math.round(j.angle); applyLimits(false); };
+  $("ins-setmax").onclick = () => { $("ins-max").value = Math.round(j.angle); applyLimits(false); };
+  $("ins-jogm").onclick = () => setJointAngle(leg.id, jn, j.angle-2, true);
+  $("ins-jogp").onclick = () => setJointAngle(leg.id, jn, j.angle+2, true);
+}
+function posSelect(id, code) {
+  return '<select id="'+id+'" class="fld">' + POSITIONS.map(p => '<option value="'+p.code+'"'+(p.code===code?" selected":"")+'>'+p.code+' — '+p.name+'</option>').join("") + '</select>';
+}
+const clamp180 = (v) => Math.max(0, Math.min(180, Math.round(parseFloat(v)||0)));
+const clampInt = (v, mn, mx) => Math.max(mn, Math.min(mx, Math.round(parseFloat(v)||0)));
+
+/* ============================ JOINT TABLE ============================ */
+function rebuildJointTable() {
+  const t = $("jt"); t.innerHTML = "";
+  const head = t.insertRow(); head.innerHTML = "<th>Leg</th><th>Joint</th><th>Angle</th><th>Slider</th><th>Min</th><th>Max</th><th>Actions</th>";
+  ws.legs.forEach(leg => {
+    const hr = t.insertRow(); hr.className = "leghdr";
+    hr.innerHTML = '<td colspan="7">'+escapeHtml(leg.name)+' <span style="color:var(--ink2)">('+leg.code+', id '+leg.id+')</span></td>';
+    ["hip","knee"].forEach(jn => {
+      const j = leg[jn]; const row = t.insertRow();
+      const letter = jn==="hip"?"h":"k";
+      row.innerHTML =
+        '<td></td><td>'+jn+'</td>' +
+        '<td><input class="num" type="number" id="jtn-'+leg.id+'-'+jn+'" min="0" max="180" value="'+Math.round(j.angle)+'"></td>' +
+        '<td><input type="range" id="jt-'+leg.id+'-'+jn+'" min="0" max="180" value="'+Math.round(j.angle)+'"></td>' +
+        '<td>'+j.min+'</td><td>'+j.max+'</td>' +
+        '<td>'+(jn==="knee"?'<button class="btn sm" data-open="'+leg.id+'">open</button> <button class="btn sm" data-close="'+leg.id+'">close</button>':'<button class="btn sm" data-home="'+leg.id+'-'+jn+'">home</button>')+'</td>';
+      const range = row.querySelector("#jt-"+leg.id+"-"+jn);
+      const numb = row.querySelector("#jtn-"+leg.id+"-"+jn);
+      range.oninput = () => setJointAngle(leg.id, jn, parseInt(range.value,10), true);
+      numb.onchange = () => setJointAngle(leg.id, jn, parseInt(numb.value,10), true);
+    });
+  });
+  t.querySelectorAll("[data-open]").forEach(b => b.onclick = () => send(b.getAttribute("data-open")+":o"));
+  t.querySelectorAll("[data-close]").forEach(b => b.onclick = () => send(b.getAttribute("data-close")+":c"));
+  t.querySelectorAll("[data-home]").forEach(b => b.onclick = () => { const [id,jn]=b.getAttribute("data-home").split("-"); const leg=legById(parseInt(id,10)); setJointAngle(leg.id, jn, leg[jn].home, true); });
+}
+
+/* ============================ KINEMATIC VIEW ============================ */
+const SVGNS = "http://www.w3.org/2000/svg";
+let segLen = 70;
+// mount angle per position (SVG degrees, 0=+x, 90=+y down), and body anchor
+function bodyGeometry() {
+  const cx = 400, cy = 280, bw = 150, bh = 190;
+  const L = cx - bw/2, R = cx + bw/2, T = cy - bh/2, B = cy + bh/2, MY = cy;
+  return {
+    cx, cy, L, R, T, B,
+    anchors: {
+      FL: { x: L, y: T, mount: 225 }, FR: { x: R, y: T, mount: 315 },
+      ML: { x: L, y: MY, mount: 180 }, MR: { x: R, y: MY, mount: 0 },
+      BL: { x: L, y: B, mount: 135 }, BR: { x: R, y: B, mount: 45 },
+    }
+  };
+}
+const D2R = Math.PI/180, R2D = 180/Math.PI;
+function norm180(a) { while (a>180) a-=360; while (a<-180) a+=360; return a; }
+function legScreen(leg, geo) {
+  const a = geo.anchors[leg.code] || geo.anchors.BL;
+  const upper = a.mount + leg.hip.dir * (leg.hip.angle - leg.hip.home);
+  const kx = a.x + segLen*Math.cos(upper*D2R), ky = a.y + segLen*Math.sin(upper*D2R);
+  const lower = upper + leg.knee.dir * (leg.knee.angle - leg.knee.home);
+  const fx = kx + segLen*Math.cos(lower*D2R), fy = ky + segLen*Math.sin(lower*D2R);
+  return { ax:a.x, ay:a.y, kx, ky, fx, fy, upper, lower };
+}
+function drawKV() {
+  const svg = $("kvsvg"); if (!svg) return;
+  while (svg.firstChild) svg.removeChild(svg.firstChild);
+  const geo = bodyGeometry();
+  const showLabels = $("kv-labels") ? $("kv-labels").checked : true;
+
+  // grid
+  for (let x=0; x<=800; x+=40) addLine(svg, x,0,x,560, "var(--grid)", 1);
+  for (let y=0; y<=560; y+=40) addLine(svg, 0,y,800,y, "var(--grid)", 1);
+
+  // body
+  const body = document.createElementNS(SVGNS, "rect");
+  body.setAttribute("x", geo.L); body.setAttribute("y", geo.T);
+  body.setAttribute("width", geo.R-geo.L); body.setAttribute("height", geo.B-geo.T);
+  body.setAttribute("rx", 22); body.setAttribute("fill", "var(--body-fill)");
+  body.setAttribute("stroke", "var(--line)"); body.setAttribute("stroke-width", 2);
+  svg.appendChild(body);
+  addText(svg, geo.cx, geo.T-8, "FRONT", "middle", "var(--ink2)", 10);
+  addText(svg, geo.cx, geo.B+16, "REAR", "middle", "var(--ink2)", 10);
+  addText(svg, geo.cx, geo.cy, ws.name, "middle", "var(--ink2)", 11);
+
+  ws.legs.forEach(leg => {
+    const s = legScreen(leg, geo);
+    const isSel = selection && selection.legId===leg.id;
+    const selHip = isSel && selection.joint==="hip";
+    const selKnee = isSel && selection.joint==="knee";
+    // upper segment
+    addLine(svg, s.ax, s.ay, s.kx, s.ky, "var(--seg1)", selHip?9:6, () => selectNode(leg.id,"hip"), "seg");
+    // lower segment
+    addLine(svg, s.kx, s.ky, s.fx, s.fy, "var(--seg2)", selKnee?9:6, () => selectNode(leg.id,"knee"), "seg");
+    // hip pivot (fixed)
+    addCircle(svg, s.ax, s.ay, 5, "var(--ink2)", null, null);
+    // knee handle (drag => hip)
+    const kh = addCircle(svg, s.kx, s.ky, selHip?9:7, "var(--joint)", "#fff", () => selectNode(leg.id,"hip"));
+    startDrag(kh, leg, "hip", geo);
+    // foot handle (drag => knee)
+    const fh = addCircle(svg, s.fx, s.fy, selKnee?9:7, "var(--foot)", "#fff", () => selectNode(leg.id,"knee"));
+    startDrag(fh, leg, "knee", geo);
+    if (showLabels) {
+      addText(svg, s.ax + (s.kx-s.ax)*0.5, s.ay + (s.ky-s.ay)*0.5 - 6, leg.code, "middle", "var(--ink2)", 10, "jlabel");
+      addText(svg, s.fx, s.fy + 16, "H"+Math.round(leg.hip.angle)+" K"+Math.round(leg.knee.angle), "middle", "var(--ink2)", 9, "jlabel");
+    }
+  });
+}
+function addLine(svg,x1,y1,x2,y2,stroke,w,onclick,cls) {
+  const l = document.createElementNS(SVGNS,"line");
+  l.setAttribute("x1",x1); l.setAttribute("y1",y1); l.setAttribute("x2",x2); l.setAttribute("y2",y2);
+  l.setAttribute("stroke",stroke); l.setAttribute("stroke-width",w);
+  if (cls) l.setAttribute("class", cls);
+  if (onclick) l.addEventListener("click", onclick);
+  svg.appendChild(l); return l;
+}
+function addCircle(svg,cx,cy,r,fill,stroke,onclick) {
+  const c = document.createElementNS(SVGNS,"circle");
+  c.setAttribute("cx",cx); c.setAttribute("cy",cy); c.setAttribute("r",r);
+  c.setAttribute("fill",fill); if (stroke){c.setAttribute("stroke",stroke);c.setAttribute("stroke-width",2);}
+  c.setAttribute("class","handle");
+  if (onclick) c.addEventListener("click",onclick);
+  svg.appendChild(c); return c;
+}
+function addText(svg,x,y,txt,anchor,fill,size,cls) {
+  const t = document.createElementNS(SVGNS,"text");
+  t.setAttribute("x",x); t.setAttribute("y",y); t.setAttribute("text-anchor",anchor||"start");
+  t.setAttribute("fill",fill||"var(--ink)"); t.setAttribute("font-size",size||11);
+  if (cls) t.setAttribute("class",cls); else t.setAttribute("font-family","var(--font)");
+  t.textContent = txt; svg.appendChild(t); return t;
+}
+function svgPoint(evt) {
+  const svg = $("kvsvg"); const pt = svg.createSVGPoint();
+  pt.x = evt.clientX; pt.y = evt.clientY;
+  return pt.matrixTransform(svg.getScreenCTM().inverse());
+}
+function startDrag(handle, leg, joint, geo) {
+  handle.addEventListener("pointerdown", (e) => {
+    e.preventDefault(); e.stopPropagation();
+    selectNode(leg.id, joint);
+    handle.setPointerCapture(e.pointerId);
+    dragging = true; // don't let status polls fight the drag
+    const live = $("kv-live").checked;
+    const move = (ev) => {
+      const p = svgPoint(ev);
+      const s = legScreen(leg, geo);
+      if (joint === "hip") {
+        const ang = Math.atan2(p.y - s.ay, p.x - s.ax) * R2D;
+        const a = geo.anchors[leg.code] || geo.anchors.BL;
+        let val = leg.hip.home + norm180(ang - a.mount) / leg.hip.dir;
+        setJointAngle(leg.id, "hip", val, live);
+      } else {
+        const ang = Math.atan2(p.y - s.ky, p.x - s.kx) * R2D;
+        let val = leg.knee.home + norm180(ang - s.upper) / leg.knee.dir;
+        setJointAngle(leg.id, "knee", val, live);
+      }
+      $("st-coord").textContent = "x:"+Math.round(p.x)+" y:"+Math.round(p.y);
+    };
+    const up = (ev) => {
+      handle.releasePointerCapture(e.pointerId);
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", up);
+      if (!live) { const leg2 = legById(leg.id); send(leg.id+":"+(joint==="hip"?"h":"k")+Math.round(leg2[joint].angle)); }
+      dragging = false;
+      buildTree();
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", up);
+  });
+}
+function updateReadout() {
+  const el = $("kv-readout"); if (!selection) { el.textContent = "no joint selected"; return; }
+  const leg = legById(selection.legId);
+  el.textContent = leg.name + " ["+leg.code+"]  hip="+Math.round(leg.hip.angle)+"°  knee="+Math.round(leg.knee.angle)+"°" + (selection.joint?("  ◄ "+selection.joint):"");
+}
+
+/* ============================ COMMAND CONSOLE ============================ */
+function setupConsole() {
+  const chips = ["a:s","a:p","a:c","?","1:o","1:c","1:h90","1:k90","2:o","2:c"];
+  $("cmdchips").innerHTML = chips.map(c => '<span class="chip">'+c+'</span>').join("");
+  $("cmdchips").querySelectorAll(".chip").forEach(ch => ch.onclick = () => { $("cmd-input").value = ch.textContent; $("cmd-input").focus(); });
+  const history = []; let hi = -1;
+  const submit = () => { const v = $("cmd-input").value.trim(); if (!v) return; send(v); history.push(v); hi = history.length; $("cmd-input").value = ""; };
+  $("cmd-send").onclick = submit;
+  $("cmd-input").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") submit();
+    else if (e.key === "ArrowUp") { if (hi>0){hi--; $("cmd-input").value = history[hi]; e.preventDefault();} }
+    else if (e.key === "ArrowDown") { if (hi<history.length-1){hi++; $("cmd-input").value = history[hi];} else {hi=history.length; $("cmd-input").value="";} }
+  });
+}
+
+/* ============================ SEQUENCER ============================ */
+let seqIndex = -1;
+let seqPlaying = false, seqAbort = false;
+function currentSeq() { return (seqIndex>=0 && seqIndex<ws.sequences.length) ? ws.sequences[seqIndex] : null; }
+
+function rebuildSeqSelect() {
+  const sel = $("seq-select");
+  sel.innerHTML = ws.sequences.map((s,i)=>'<option value="'+i+'">'+escapeHtml(s.name)+' ('+s.steps.length+')</option>').join("");
+  if (ws.sequences.length===0) { sel.innerHTML = '<option value="-1">— no sequences —</option>'; seqIndex=-1; }
+  else { if (seqIndex<0||seqIndex>=ws.sequences.length) seqIndex=0; sel.value = String(seqIndex); }
+}
+function renderSeqTable() {
+  const t = $("seq-table"); t.innerHTML = "";
+  const head = t.insertRow(); head.innerHTML = "<th>#</th><th>Type</th><th>Commands (space or comma separated)</th><th>Wait ms</th><th>Move</th><th></th>";
+  const seq = currentSeq();
+  if (!seq) { const r=t.insertRow(); r.innerHTML='<td colspan="6" style="color:var(--ink2);padding:12px">No sequence selected. Create one with “New”.</td>'; return; }
+  seq.steps.forEach((step, i) => {
+    const r = t.insertRow();
+    r.innerHTML =
+      '<td>'+(i+1)+'</td>' +
+      '<td>'+step.type+'</td>' +
+      '<td><input type="text" class="seq-cmds" data-i="'+i+'" value="'+escapeAttr((step.cmds||[]).join("  "))+'" style="width:100%; font-family:var(--mono)"'+(step.type==="delay"?" disabled":"")+'></td>' +
+      '<td><input type="number" class="seq-wait" data-i="'+i+'" min="0" max="60000" value="'+step.wait+'" style="width:70px"></td>' +
+      '<td><button class="btn sm" data-up="'+i+'">▲</button> <button class="btn sm" data-down="'+i+'">▼</button></td>' +
+      '<td><button class="btn sm" data-run="'+i+'">Run</button> <button class="btn sm" data-delstep="'+i+'">✕</button></td>';
+  });
+  t.querySelectorAll(".seq-cmds").forEach(inp => inp.onchange = () => { const i=+inp.dataset.i; seq.steps[i].cmds = parseCmds(inp.value); saveWorkspace(); });
+  t.querySelectorAll(".seq-wait").forEach(inp => inp.onchange = () => { const i=+inp.dataset.i; seq.steps[i].wait = clampInt(inp.value,0,60000); saveWorkspace(); });
+  t.querySelectorAll("[data-up]").forEach(b => b.onclick = () => moveStep(+b.dataset.up, -1));
+  t.querySelectorAll("[data-down]").forEach(b => b.onclick = () => moveStep(+b.dataset.down, 1));
+  t.querySelectorAll("[data-delstep]").forEach(b => b.onclick = () => { seq.steps.splice(+b.dataset.delstep,1); saveWorkspace(); renderSeqTable(); rebuildSeqSelect(); });
+  t.querySelectorAll("[data-run]").forEach(b => b.onclick = () => runStep(seq.steps[+b.dataset.run]));
+}
+function parseCmds(s) { return s.split(/[\s,]+/).map(x=>x.trim()).filter(Boolean); }
+function moveStep(i, dir) { const seq=currentSeq(); const j=i+dir; if (j<0||j>=seq.steps.length) return; const tmp=seq.steps[i]; seq.steps[i]=seq.steps[j]; seq.steps[j]=tmp; saveWorkspace(); renderSeqTable(); }
+function runStep(step) { (step.cmds||[]).forEach(c => send(c)); }
+function seqRefresh() { rebuildSeqSelect(); renderSeqTable(); }
+
+function seqCapturePose() {
+  const seq = currentSeq(); if (!seq) { alert("Create a sequence first."); return; }
+  const cmds = [];
+  ws.legs.forEach(l => { cmds.push(l.id+":h"+Math.round(l.hip.angle)); cmds.push(l.id+":k"+Math.round(l.knee.angle)); });
+  seq.steps.push({ type:"pose", cmds, wait:400 });
+  saveWorkspace(); seqRefresh();
+}
+function seqAddCmd() { const seq=currentSeq(); if(!seq){alert("Create a sequence first.");return;} seq.steps.push({type:"cmd", cmds:["a:s"], wait:200}); saveWorkspace(); seqRefresh(); }
+function seqAddDelay() { const seq=currentSeq(); if(!seq){alert("Create a sequence first.");return;} seq.steps.push({type:"delay", cmds:[], wait:500}); saveWorkspace(); seqRefresh(); }
+
+function seqNew() {
+  openPrompt("New sequence", "Name", "Sequence "+(ws.sequences.length+1), (name) => {
+    if (!name) return; ws.sequences.push({ name, loop:false, steps:[] }); seqIndex = ws.sequences.length-1; saveWorkspace(); seqRefresh();
+  });
+}
+function seqRename() { const seq=currentSeq(); if(!seq)return; openPrompt("Rename sequence","Name",seq.name,(name)=>{ if(name){seq.name=name; saveWorkspace(); seqRefresh();} }); }
+function seqDup() { const seq=currentSeq(); if(!seq)return; ws.sequences.push(JSON.parse(JSON.stringify({...seq, name:seq.name+" copy"}))); seqIndex=ws.sequences.length-1; saveWorkspace(); seqRefresh(); }
+function seqDel() { const seq=currentSeq(); if(!seq)return; if(!confirm("Delete sequence “"+seq.name+"”?"))return; ws.sequences.splice(seqIndex,1); seqIndex=Math.min(seqIndex,ws.sequences.length-1); saveWorkspace(); seqRefresh(); }
+
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+async function seqPlay() {
+  const seq = currentSeq(); if (!seq || !seq.steps.length) { alert("Nothing to play."); return; }
+  if (!writer) { if (!confirm("Not connected — play anyway (commands will be dropped)?")) return; }
+  if (seqPlaying) return;
+  seqPlaying = true; seqAbort = false;
+  const speed = parseFloat($("seq-speed").value)||1;
+  const loop = $("seq-loop").checked;
+  $("seq-play").disabled = true;
+  do {
+    for (let i=0; i<seq.steps.length; i++) {
+      if (seqAbort) break;
+      const step = seq.steps[i];
+      $("seq-status").textContent = "playing step "+(i+1)+"/"+seq.steps.length;
+      runStep(step);
+      await sleep(Math.max(0, (step.wait||0)/speed));
+    }
+  } while (loop && !seqAbort);
+  seqPlaying = false; $("seq-play").disabled = false;
+  $("seq-status").textContent = seqAbort ? "stopped" : "done";
+}
+function seqStop() { seqAbort = true; }
+
+/* ============================ ACTIONS ============================ */
+function homeAll() { ws.legs.forEach(l => { setJointAngle(l.id,"hip",l.hip.home,true); setJointAngle(l.id,"knee",l.knee.home,true); }); buildTree(); }
+function homeLeg(id) { const l=legById(id); setJointAngle(id,"hip",l.hip.home,true); setJointAngle(id,"knee",l.knee.home,true); buildTree(); }
+function pushLimits() { ws.legs.forEach(l => { ["hip","knee"].forEach(jn => { const j=l[jn]; send(l.id+":"+jn+"min"+j.min); send(l.id+":"+jn+"max"+j.max); send(l.id+":"+jn+"home"+j.home); }); }); }
+
+const ACTIONS = {
+  connect, disconnect,
+  newws: () => { if (confirm("Discard current workspace and start new?")) { ws = defaultWorkspace(); selection=null; saveWorkspace(); refreshAll(); } },
+  savews: () => { saveWorkspace(); log("workspace saved to browser storage", "sys"); },
+  loadws: () => { ws = loadWorkspace(); selection=null; refreshAll(); log("workspace loaded", "sys"); },
+  exportjson: () => { const blob = new Blob([JSON.stringify(ws,null,2)], {type:"application/json"}); const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="robodog_workspace.json"; a.click(); },
+  importjson: () => $("fileimport").click(),
+  workspacecfg: openWorkspaceDialog,
+  resetsel: () => { if (selection&&selection.joint){ const l=legById(selection.legId); setJointAngle(l.id,selection.joint,l[selection.joint].home,true);} },
+  readcfg: () => send("a:p"),
+  status: () => send("a:s"),
+  homeall: homeAll,
+  homeleg: () => selection && homeLeg(selection.legId),
+  opendemo: () => send("a:d"),
+  stopdemo: () => { seqStop(); send("a:x"); log("demo/motion halted (a:x — hold position)", "sys"); },
+  estop: () => { seqStop(); send("a:x"); log("EMERGENCY STOP: a:x sent (all legs hold, demo off)", "err"); },
+  calibsel: () => { if (!selection) { alert("Select a joint first."); return; } if (!selection.joint) selectNode(selection.legId,"hip"); switchTab("kv"); },
+  pushlimits: pushLimits,
+  saveeeprom: () => send("a:w"),
+  revertdefaults: () => { if (confirm("Revert controller to firmware defaults (a:r)? This does not overwrite EEPROM until you save.")) send("a:r"); },
+  about: openAbout,
+};
+function runAction(a) { if (ACTIONS[a]) ACTIONS[a](); }
+
+/* ============================ WORKSPACE DIALOG ============================ */
+function openWorkspaceDialog() {
+  let rows = ws.legs.map(l => l).slice();
+  const render = () => {
+    let html = '<div class="prop" style="padding:0 0 10px"><span class="lbl">Workspace name</span><input type="text" id="wc-name" value="'+escapeAttr(ws.name)+'"></div>';
+    html += '<div class="legcfg-row"><span class="h">#</span><span class="h">Name</span><span class="h">Position</span><span class="h">Fw id</span></div>';
+    html += '<div id="wc-rows">';
+    rows.forEach((l,i) => {
+      html += '<div class="legcfg-row" data-i="'+i+'">'+
+        '<span>'+(i+1)+'</span>'+
+        '<input type="text" class="wc-n" value="'+escapeAttr(l.name)+'">'+
+        posSelect("wc-p-"+i, l.code).replace('id="wc-p-'+i+'"','class="wc-p" data-i="'+i+'"')+
+        '<input type="number" class="wc-id" min="1" max="4" value="'+l.id+'">'+
+        '</div>';
+    });
+    html += '</div>';
+    html += '<div class="rowbtns" style="padding:10px 0 0"><button class="btn" id="wc-add">+ Add leg</button><button class="btn" id="wc-del">− Remove last</button>'+
+      '<button class="btn" id="wc-preset2">Preset: 2 (rear)</button><button class="btn" id="wc-preset4">Preset: 4 (quad)</button></div>';
+    modalBody(html);
+    $("wc-add").onclick = () => { if (rows.length>=4){alert("Firmware supports up to 4 legs.");return;} const used=rows.map(r=>r.code); const pos=POSITIONS.find(p=>!used.includes(p.code))||POSITIONS[0]; rows.push(makeLeg(nextId(rows), pos.code, pos.name)); syncRows(); render(); };
+    $("wc-del").onclick = () => { if (rows.length>1){rows.pop(); render();} };
+    $("wc-preset2").onclick = () => { rows = [makeLeg(1,"BL","Back-left"), makeLeg(2,"BR","Back-right")]; render(); };
+    $("wc-preset4").onclick = () => { rows = [makeLeg(1,"FL","Front-left"), makeLeg(2,"FR","Front-right"), makeLeg(3,"BL","Back-left"), makeLeg(4,"BR","Back-right")]; render(); };
+  };
+  const syncRows = () => {
+    document.querySelectorAll("#wc-rows .legcfg-row").forEach(r => {
+      const i = parseInt(r.getAttribute("data-i"),10);
+      rows[i].name = r.querySelector(".wc-n").value.trim() || rows[i].name;
+      rows[i].code = r.querySelector(".wc-p").value;
+      rows[i].id = parseInt(r.querySelector(".wc-id").value,10)||rows[i].id;
+    });
+  };
+  openModal("Workspace configuration", "", [
+    { label:"Cancel", cls:"btn", fn: closeModal },
+    { label:"Apply", cls:"btn pri", fn: () => { syncRows(); ws.name = $("wc-name").value.trim()||ws.name; ws.legs = rows.map(r => { const ex = ws.legs.find(o=>o.id===r.id); const leg = ex ? {...ex, name:r.name, code:r.code, id:r.id} : makeLeg(r.id, r.code, r.name); return leg; }); selection=null; saveWorkspace(); closeModal(); refreshAll(); } },
+  ]);
+  render();
+}
+function nextId(rows) { for (let i=1;i<=4;i++){ if (!rows.some(r=>r.id===i)) return i; } return rows.length+1; }
+
+function openAbout() {
+  openModal("About — command reference",
+    '<p><b>RoboDog Control Station v2.1</b></p>'+
+    '<p>Web Serial workbench for the Mega multi-leg servo controller. Requires Chrome or Edge.</p>'+
+    '<p style="font-family:var(--mono);font-size:11px;white-space:pre-wrap;background:var(--canvas);border:1px solid var(--line);padding:8px">'+
+    'address: &lt;n&gt;:&lt;cmd&gt; (n=1..4) or a:&lt;cmd&gt; (all)\n'+
+    'move:    h&lt;deg&gt;=hip  k&lt;deg&gt;=knee  o=open  c=close  d=demo  x=stop/hold  s=status\n'+
+    'hip:     hipmin&lt;d&gt; hipmax&lt;d&gt; hiphome&lt;d&gt; hippin&lt;p&gt;\n'+
+    'knee:    kneemin&lt;d&gt; kneemax&lt;d&gt; kneeopen&lt;d&gt; kneeclose&lt;d&gt; kneespeed&lt;d/s&gt; kneepin&lt;p&gt;\n'+
+    'demo:    demoms&lt;ms&gt; demoswing&lt;deg&gt;\n'+
+    'config:  p=print  w=save EEPROM  r=revert defaults</p>'+
+    '<p>Every runtime parameter above is editable from the Inspector — no need to open the firmware. '+
+    'The only value that still requires reflashing is <code>LEG_COUNT</code> in <code>main.cpp</code> '+
+    '(raise it as you physically wire more legs; the default pin map already covers 4).</p>'+
+    '<p>The <b>Sequencer</b> tab chains steps (poses / commands / delays) into a stride and plays them '+
+    'back over serial, with loop and speed control. Sequences save inside the workspace.</p>',
+    [{ label:"Close", cls:"btn pri", fn: closeModal }]);
+}
+
+/* ============================ MODAL ============================ */
+function openModal(title, bodyHtml, buttons) {
+  $("modal-title").textContent = title; $("modal-body").innerHTML = bodyHtml;
+  const foot = $("modal-foot"); foot.innerHTML = "";
+  (buttons||[]).forEach(b => { const el=document.createElement("button"); el.className=b.cls; el.textContent=b.label; el.onclick=b.fn; foot.appendChild(el); });
+  $("modal-back").classList.add("show");
+}
+function modalBody(html) { $("modal-body").innerHTML = html; }
+function closeModal() { $("modal-back").classList.remove("show"); }
+function openPrompt(title, label, value, onOk) {
+  openModal(title, '<div class="prop"><span class="lbl">'+escapeHtml(label)+'</span><input type="text" id="prompt-input" value="'+escapeAttr(value||"")+'"></div>',
+    [{ label:"Cancel", cls:"btn", fn: closeModal }, { label:"OK", cls:"btn pri", fn: () => { const v=$("prompt-input").value.trim(); closeModal(); onOk(v); } }]);
+  setTimeout(()=>{ const i=$("prompt-input"); if(i){i.focus(); i.select(); i.onkeydown=(e)=>{ if(e.key==="Enter"){ const v=i.value.trim(); closeModal(); onOk(v); } }; }}, 30);
+}
+
+/* ============================ TABS / DOCKS ============================ */
+function switchTab(name) {
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.getAttribute("data-tab")===name));
+  document.querySelectorAll(".tabpage").forEach(p => p.classList.toggle("active", p.getAttribute("data-page")===name));
+  if (name==="kv") drawKV();
+  if (name==="seq") seqRefresh();
+}
+function toggleDock(which) {
+  const map = { left:"dock-left", right:"dock-right", log:"dock-log" };
+  const el = $(map[which]); el.classList.toggle("hidden");
+  document.querySelectorAll('[data-toggle="'+which+'"]').forEach(m => m.classList.toggle("checked", !el.classList.contains("hidden")));
+}
+
+/* ============================ UTIL ============================ */
+function escapeHtml(s){return String(s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));}
+function escapeAttr(s){return String(s).replace(/"/g,"&quot;");}
+function updateStatusLegs(){ $("st-legs").textContent = "Legs: "+ws.legs.length; }
+function refreshAll() { buildTree(); renderInspector(); rebuildJointTable(); drawKV(); seqRefresh(); updateStatusLegs(); updateReadout(); }
+
+/* ============================ WIRING ============================ */
+function initMenus() {
+  document.querySelectorAll(".menu").forEach(m => {
+    m.querySelector(".menu-btn").addEventListener("click", (e) => {
+      const open = m.classList.contains("open");
+      document.querySelectorAll(".menu").forEach(x => x.classList.remove("open"));
+      if (!open) m.classList.add("open");
+      e.stopPropagation();
+    });
+  });
+  document.addEventListener("click", () => document.querySelectorAll(".menu").forEach(x => x.classList.remove("open")));
+  document.querySelectorAll(".menu-item").forEach(it => {
+    it.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const act = it.getAttribute("data-act"); const tog = it.getAttribute("data-toggle");
+      const tab = it.getAttribute("data-tab"); const th = it.getAttribute("data-theme");
+      document.querySelectorAll(".menu").forEach(x => x.classList.remove("open"));
+      if (act) runAction(act);
+      else if (tog) toggleDock(tog);
+      else if (tab) switchTab(tab);
+      else if (th) setTheme(th);
+    });
+  });
+}
+function init() {
+  setTheme(localStorage.getItem("robodog.theme") || "system");
+  initMenus();
+  document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () => switchTab(t.getAttribute("data-tab"))));
+  document.querySelectorAll(".toolbar [data-act]").forEach(b => b.addEventListener("click", () => runAction(b.getAttribute("data-act"))));
+  $("tb-connect").onclick = connect; $("tb-disconnect").onclick = disconnect;
+  $("tb-baud").value = String(BAUD_DEFAULT);
+  $("tb-baud").onchange = () => { $("st-baud").textContent = $("tb-baud").value + " 8-N-1"; };
+  $("tb-theme").onchange = () => setTheme($("tb-theme").value);
+  $("explorer-refresh").onclick = refreshAll;
+  $("log-clear").onclick = () => $("log").innerHTML = "";
+  $("modal-x").onclick = closeModal;
+  $("modal-back").addEventListener("click", (e) => { if (e.target === $("modal-back")) closeModal(); });
+  $("kv-labels").onchange = drawKV;
+  $("kv-poll").onchange = () => setPolling(!!writer && $("kv-poll").checked);
+  $("kv-len").oninput = () => { segLen = parseInt($("kv-len").value,10); drawKV(); };
+  // Sequencer controls
+  $("seq-select").onchange = () => { seqIndex = parseInt($("seq-select").value,10); renderSeqTable(); };
+  $("seq-new").onclick = seqNew; $("seq-rename").onclick = seqRename; $("seq-dup").onclick = seqDup; $("seq-del").onclick = seqDel;
+  $("seq-capture").onclick = seqCapturePose; $("seq-addcmd").onclick = seqAddCmd; $("seq-adddelay").onclick = seqAddDelay;
+  $("seq-play").onclick = seqPlay; $("seq-stop").onclick = seqStop;
+  $("fileimport").onchange = (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    const rd = new FileReader(); rd.onload = () => { try { ws = normalizeWorkspace(JSON.parse(rd.result)); selection=null; saveWorkspace(); refreshAll(); log("config imported", "sys"); } catch (err) { log("import failed: "+err.message, "err"); } };
+    rd.readAsText(f); e.target.value = "";
+  };
+  document.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==="s") { e.preventDefault(); ACTIONS.savews(); }
+    if ((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==="n") { e.preventDefault(); ACTIONS.newws(); }
+  });
+  setupConsole();
+  refreshAll();
+  setConnected(false);
+  log("RoboDog Control Station ready. Connection ▸ Connect serial port, or use the toolbar.", "sys");
+  if (!("serial" in navigator)) log("NOTE: Web Serial API not detected — open this file in Chrome or Edge (desktop) to control hardware.", "err");
+}
+window.addEventListener("load", init);
+</script>
+</body>
+</html>
